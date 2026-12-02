@@ -1,7 +1,8 @@
 # lsdocs-transform-toc
 
-Part of [lsdocs](https://github.com/lsdocs), a static-site generator whose
-parsers, transformers and renderers are plugins.
+Part of [lsdocs](https://github.com/lsdocs), a documentation processor
+built on an LSP-style protocol, whose parsers, transformers and renderers
+are plugins.
 
 `crates/transform-toc` (`lsdocs-transform-toc`, builtin `transform-toc`):
 writes each page's table of contents to its metadata (`toc`), which
