@@ -19,7 +19,7 @@ use lsdocs_plugin_sdk::doctree::{
     Custom, Link, List, ListItem, Node, Paragraph, Section, plain_text, text,
 };
 use lsdocs_plugin_sdk::hooks::{DocumentOutput, Hook, Rewrite, RewriteDocument};
-use lsdocs_plugin_sdk::protocol::Stage;
+use lsdocs_plugin_sdk::protocol::{Defines, NodeDefinition, Stage};
 use lsdocs_plugin_sdk::{Context, Kind, Plugin, PluginResult};
 use serde_json::{Value, json};
 
@@ -34,6 +34,14 @@ pub fn plugin() -> Plugin {
                     ("inline", lsdocs_plugin_sdk::config::Kind::Bool),
                 ],
             )
+        })
+        // The hook inserts `custom:toc` nodes.
+        .defines(|_| Defines {
+            nodes: vec![NodeDefinition {
+                name: "custom:toc".into(),
+                ..NodeDefinition::default()
+            }],
+            ..Defines::default()
         })
         .hook(
             // Reads the section tree; writes the `toc` metadata and, with
@@ -191,7 +199,9 @@ mod tests {
     /// shows as a diff here.
     #[test]
     fn declares_hooks() {
-        let caps = plugin().capabilities();
+        let plugin = plugin();
+        let setup = plugin.setup(&InitializeParams::default()).unwrap();
+        let caps = plugin.capabilities_for(&setup);
         assert_eq!(
             serde_json::to_value(&caps.hooks).unwrap(),
             json!([{
@@ -213,7 +223,10 @@ mod tests {
                 ],
             }])
         );
-        assert_eq!(caps.defines, Default::default());
+        assert_eq!(
+            serde_json::to_value(&caps.defines).unwrap(),
+            json!({ "nodes": [{ "name": "custom:toc" }] })
+        );
     }
 
     fn section(level: u8, id: &str, children: Vec<Node>) -> Node {
@@ -254,8 +267,8 @@ mod tests {
     async fn run_with(settings: Value, children: Vec<Node>) -> Document {
         let mut doc = Document::new("a.md");
         doc.children = children;
-        let init = lsdocs_plugin_sdk::Setup::with_settings(InitializeParams::default(), settings);
-        let mut out = testing::run_transform(&plugin(), &init, vec![doc])
+        let setup = lsdocs_plugin_sdk::Setup::with_settings(InitializeParams::default(), settings);
+        let mut out = testing::run_hooks_in(&plugin(), &testing::context(&setup), vec![doc])
             .await
             .unwrap();
         out.remove(0).0
