@@ -14,14 +14,13 @@
 //! deepest heading level listed (default 3); `inline` also inserts the
 //! list into the page (default `false`).
 
+use lsdocs_plugin_sdk::doctree::Document;
 use lsdocs_plugin_sdk::doctree::{
     Custom, Link, List, ListItem, Node, Paragraph, Section, plain_text, text,
 };
-use lsdocs_plugin_sdk::protocol::{
-    ParseTransformEachParams, ParseTransformEachResult, RenderTransformEachParams,
-    RenderTransformEachResult,
-};
-use lsdocs_plugin_sdk::{Context, Plugin, PluginResult, Transformer};
+use lsdocs_plugin_sdk::hooks::{DocumentOutput, Hook, Rewrite, RewriteDocument};
+use lsdocs_plugin_sdk::protocol::{Defines, NodeDefinition, Stage};
+use lsdocs_plugin_sdk::{Context, Kind, Plugin, PluginResult};
 use serde_json::{Value, json};
 
 /// The plugin, as registered with the host.
@@ -36,52 +35,51 @@ pub fn plugin() -> Plugin {
                 ],
             )
         })
-        .transformer(Toc)
+        // The hook inserts `custom:toc` nodes.
+        .defines(|_| Defines {
+            nodes: vec![NodeDefinition {
+                name: "custom:toc".into(),
+                ..NodeDefinition::default()
+            }],
+            ..Defines::default()
+        })
+        .hook(
+            // Reads the section tree; writes the `toc` metadata and, with
+            // `inline = true`, the nodes of the inserted list (declared
+            // either way: it only adds ordering).
+            Hook::document("toc", Stage::Decorate)
+                .reads_nodes([Kind::Section, Kind::Heading])
+                .writes_metadata(&["toc"])
+                .writes_nodes([
+                    Kind::List,
+                    Kind::ListItem,
+                    Kind::Paragraph,
+                    Kind::Link,
+                    Kind::Text,
+                ])
+                .writes_custom(&["toc"]),
+            Toc,
+        )
         .cacheable()
 }
 
-/// The table-of-contents transformer.
+/// The table-of-contents hook.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Toc;
 
-impl Transformer for Toc {
-    const READS: bool = true;
-
-    fn nodes(&self) -> Vec<String> {
-        vec!["section".into()]
-    }
-
-    async fn read(
+impl RewriteDocument for Toc {
+    async fn run(
         &self,
-        params: ParseTransformEachParams,
+        document: &mut Document,
+        _out: &mut DocumentOutput<Rewrite>,
         ctx: &Context,
-    ) -> PluginResult<ParseTransformEachResult> {
+    ) -> PluginResult<()> {
         let depth = ctx
             .settings()
             .get("depth")
             .and_then(Value::as_u64)
             .unwrap_or(3);
-        Ok(ParseTransformEachResult {
-            data: json!({ "sections": entries(&params.document.children, depth) }),
-            diagnostics: vec![],
-            dependencies: vec![],
-        })
-    }
-
-    async fn apply(
-        &self,
-        params: RenderTransformEachParams,
-        ctx: &Context,
-    ) -> PluginResult<RenderTransformEachResult> {
-        let mut document = params.document;
-        // Use what the collect pass gathered for this document.
-        let entries = params
-            .collected
-            .get(&document.source)
-            .and_then(|d| d.get("sections"))
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+        let entries = entries(&document.children, depth);
         if let Some((first, rest)) = entries.split_first() {
             // The page title (a level 1 first section) is not an entry.
             let mut items = if first["level"] == 1 {
@@ -113,11 +111,7 @@ impl Transformer for Toc {
                 section.children.insert(at, toc_node(&items));
             }
         }
-        Ok(RenderTransformEachResult {
-            document,
-            diagnostics: vec![],
-            dependencies: vec![],
-        })
+        Ok(())
     }
 }
 
@@ -197,9 +191,43 @@ fn list(entries: &[Value]) -> Node {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
     use super::*;
-    use lsdocs_plugin_sdk::doctree::{Document, Heading};
+    use lsdocs_plugin_sdk::doctree::Heading;
     use lsdocs_plugin_sdk::protocol::InitializeParams;
     use lsdocs_plugin_sdk::testing;
+
+    /// The declaration as written down in the PR description: a later change
+    /// shows as a diff here.
+    #[test]
+    fn declares_hooks() {
+        let plugin = plugin();
+        let setup = plugin.setup(&InitializeParams::default()).unwrap();
+        let caps = plugin.capabilities_for(&setup);
+        assert_eq!(
+            serde_json::to_value(&caps.hooks).unwrap(),
+            json!([{
+                "id": "toc",
+                "scope": "document",
+                "stage": "decorate",
+                "reads": [
+                    { "node": "section" },
+                    { "node": "heading" },
+                ],
+                "writes": [
+                    { "metadata": "toc" },
+                    { "node": "list" },
+                    { "node": "list_item" },
+                    { "node": "paragraph" },
+                    { "node": "link" },
+                    { "node": "text" },
+                    { "node": "custom:toc" },
+                ],
+            }])
+        );
+        assert_eq!(
+            serde_json::to_value(&caps.defines).unwrap(),
+            json!({ "nodes": [{ "name": "custom:toc" }] })
+        );
+    }
 
     fn section(level: u8, id: &str, children: Vec<Node>) -> Node {
         let mut all = vec![Node::Heading(Heading {
@@ -239,8 +267,8 @@ mod tests {
     async fn run_with(settings: Value, children: Vec<Node>) -> Document {
         let mut doc = Document::new("a.md");
         doc.children = children;
-        let init = lsdocs_plugin_sdk::Setup::with_settings(InitializeParams::default(), settings);
-        let mut out = testing::run_transform(&plugin(), &init, vec![doc])
+        let setup = lsdocs_plugin_sdk::Setup::with_settings(InitializeParams::default(), settings);
+        let mut out = testing::run_hooks_in(&plugin(), &testing::context(&setup), vec![doc])
             .await
             .unwrap();
         out.remove(0).0
