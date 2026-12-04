@@ -42,7 +42,13 @@ pub fn plugin() -> Plugin {
             Hook::document("toc", Stage::Decorate)
                 .reads_nodes([Kind::Section, Kind::Heading])
                 .writes_metadata(&["toc"])
-                .writes_nodes([Kind::List, Kind::ListItem, Kind::Paragraph, Kind::Link])
+                .writes_nodes([
+                    Kind::List,
+                    Kind::ListItem,
+                    Kind::Paragraph,
+                    Kind::Link,
+                    Kind::Text,
+                ])
                 .writes_custom(&["toc"]),
             Toc,
         )
@@ -202,6 +208,7 @@ mod tests {
                     { "node": "list_item" },
                     { "node": "paragraph" },
                     { "node": "link" },
+                    { "node": "text" },
                     { "node": "custom:toc" },
                 ],
             }])
