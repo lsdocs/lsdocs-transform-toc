@@ -47,7 +47,7 @@ pub fn plugin() -> Plugin {
             // Reads the section tree; writes the `toc` metadata and, with
             // `inline = true`, the nodes of the inserted list (declared
             // either way: it only adds ordering).
-            Hook::document("toc", Stage::Decorate)
+            Hook::document("toc", Stage::Layout)
                 .reads_nodes([Kind::Section, Kind::Heading])
                 .writes_metadata(&["toc"])
                 .writes_nodes([
@@ -207,7 +207,7 @@ mod tests {
             json!([{
                 "id": "toc",
                 "scope": "document",
-                "stage": "decorate",
+                "stage": "layout",
                 "reads": [
                     { "node": "section" },
                     { "node": "heading" },
