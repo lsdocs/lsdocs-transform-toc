@@ -13,6 +13,23 @@ site byte for byte; keep them in step.
 Its settings and behavior are described in the lsdocs documentation
 (https://lsdocs.github.io, "transform-toc").
 
+## The executable
+
+lsdocs has the plugin built in. The `lsdocs-transform-toc` executable is the same
+plugin on its own, for a version other than the one built into lsdocs:
+install it with `cargo binstall lsdocs-transform-toc`, `pip install lsdocs-transform-toc` or
+`npm install -g @lsdocs/transform-toc`, then use it in place of the
+built-in with
+
+```toml
+[[plugins]]
+name = "transform-toc"
+command = ["lsdocs-transform-toc", "run-plugin"]
+```
+
+It has no commands of its own; `--version` prints the plugin's version
+and protocol version.
+
 ## Known limitations
 
 - When a page's first section is not level 1, the `toc` metadata lists
