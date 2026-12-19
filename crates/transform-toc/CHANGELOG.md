@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/lsdocs/lsdocs-transform-toc/compare/lsdocs-transform-toc/v0.1.0...lsdocs-transform-toc/v0.2.0) - 2026-12-19
+
+### Added
+
+- the lsdocs-transform-toc executable ([#18](https://github.com/lsdocs/lsdocs-transform-toc/pull/18))
+- [**breaking**] new stage names ([#17](https://github.com/lsdocs/lsdocs-transform-toc/pull/17))
+
+### Fixed
+
+- a README for the PyPI package ([#20](https://github.com/lsdocs/lsdocs-transform-toc/pull/20))
+
+### Other
+
+- declare hooks ([#14](https://github.com/lsdocs/lsdocs-transform-toc/pull/14))
+
 ## [0.1.0](https://github.com/lsdocs/lsdocs-transform-toc/releases/tag/lsdocs-transform-toc/v0.1.0) - 2026-11-22
 
 ### Added
