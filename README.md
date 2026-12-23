@@ -7,7 +7,9 @@ are plugins.
 `crates/transform-toc` (`lsdocs-transform-toc`, builtin `transform-toc`):
 writes each page's table of contents to its metadata (`toc`), which
 themes show, and, with `inline = true`, also inserts it into the page.
-The Python and Node.js ports in lsdocs-plugin-sdk must render the same
+Sections inside a custom node (an API item a plugin placed, say) are
+listed too.
+The Python, Node.js and Lua ports in lsdocs-plugin-sdk must render the same
 site byte for byte; keep them in step.
 
 Its settings and behavior are described in the lsdocs documentation

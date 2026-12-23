@@ -4,7 +4,9 @@
 //! `toc` metadata: `[{id, title, level, children}]`, for themes to show. A
 //! first section with a level 1 heading is the page title and is left out
 //! (its subsections are listed in its place, followed by any later
-//! top-level sections).
+//! top-level sections). Sections inside a custom node (what a plugin puts in
+//! a page, such as an API item) are listed where the node is; those inside
+//! other nodes (an admonition, a quote) are not.
 //!
 //! With `inline = true` it also inserts a nested list of links to the same
 //! entries into the document's first section, right after its title.
@@ -115,17 +117,20 @@ impl RewriteDocument for Toc {
     }
 }
 
-/// The sections among `nodes`, as `{id, title, level, children}` entries, leaving
-/// out sections whose title is deeper than `depth`.
+/// The sections among `nodes`, and in custom nodes among them, as
+/// `{id, title, level, children}` entries, leaving out sections whose title
+/// is deeper than `depth`.
 fn entries(nodes: &[Node], depth: u64) -> Vec<Value> {
-    nodes
-        .iter()
-        .filter_map(|node| {
-            let Node::Section(Section {
+    let mut found = Vec::new();
+    sections(nodes, &mut found);
+    found
+        .into_iter()
+        .filter_map(|section| {
+            let Section {
                 id: Some(id),
                 children,
                 ..
-            }) = node
+            } = section
             else {
                 return None;
             };
@@ -143,6 +148,18 @@ fn entries(nodes: &[Node], depth: u64) -> Vec<Value> {
             }))
         })
         .collect()
+}
+
+/// Adds the sections among `nodes`, and in custom nodes among them, to
+/// `out`, in document order.
+fn sections<'n>(nodes: &'n [Node], out: &mut Vec<&'n Section>) {
+    for node in nodes {
+        match node {
+            Node::Section(section) => out.push(section),
+            Node::Custom(custom) => sections(&custom.children, out),
+            _ => {}
+        }
+    }
 }
 
 /// A `custom:toc` node wrapping a nested list of links.
@@ -241,6 +258,36 @@ mod tests {
             children: all,
             ..Section::default()
         })
+    }
+
+    #[test]
+    fn sections_in_custom_nodes_are_listed() {
+        use lsdocs_plugin_sdk::doctree::Admonition;
+        let custom = |children| {
+            Node::Custom(Custom {
+                kind: "api-item".into(),
+                children,
+                ..Custom::default()
+            })
+        };
+        let page = section(
+            1,
+            "page",
+            vec![
+                custom(vec![custom(vec![section(2, "helpers", vec![])])]),
+                Node::Admonition(Admonition {
+                    children: vec![section(2, "hidden", vec![])],
+                    ..Admonition::default()
+                }),
+                section(2, "after", vec![]),
+            ],
+        );
+        let entry =
+            |id: &str| json!({ "id": id, "title": id.to_uppercase(), "level": 2, "children": [] });
+        assert_eq!(
+            entries(&[page], 3)[0]["children"],
+            json!([entry("helpers"), entry("after")])
+        );
     }
 
     /// Item titles of a list, with nested lists in brackets.
