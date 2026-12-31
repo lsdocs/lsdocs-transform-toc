@@ -20,6 +20,8 @@
 //! there. Its entry is `{id, title, name, kind, children}`: no `level`, and
 //! `name` and `kind` only if given. A node without a title or an anchor is
 //! treated as any other custom node: what is in it is listed in its place.
+//! Nodes that ask for it are listed wherever they are, also in an
+//! admonition or a quote.
 //!
 //! With `inline = true` it also inserts a nested list of links to the
 //! sections (never to marked nodes) into the document's first section, right
@@ -145,18 +147,14 @@ impl RewriteDocument for Toc {
 /// `{id, title, level, children}` entries, leaving out sections whose title
 /// is deeper than `depth`. With `marked`, also the custom nodes that ask for
 /// it, as `{id, title, name, kind, children}`; those in a section that is
-/// left out take its place.
+/// left out, or in any other node, take its place.
 fn entries(nodes: &[Node], depth: u64, marked: bool) -> Vec<Value> {
     let mut found = Vec::new();
     for node in nodes {
         match node {
             Node::Section(section) => match section_entry(section, depth, marked) {
                 Some(entry) => found.push(entry),
-                None if marked => found.extend(
-                    entries(&section.children, depth, marked)
-                        .into_iter()
-                        .filter(|entry| entry.get("level").is_none()),
-                ),
+                None if marked => found.extend(only_marked(&section.children)),
                 None => {}
             },
             Node::Custom(custom) => {
@@ -169,10 +167,17 @@ fn entries(nodes: &[Node], depth: u64, marked: bool) -> Vec<Value> {
                     None => found.extend(children),
                 }
             }
+            other if marked => found.extend(only_marked(other.children())),
             _ => {}
         }
     }
     found
+}
+
+/// The entries of the marked nodes among `nodes`, in what is not listed
+/// itself: no section there is, as none is shallow enough.
+fn only_marked(nodes: &[Node]) -> Vec<Value> {
+    entries(nodes, 0, true)
 }
 
 /// A section's entry, unless its title is deeper than `depth` or it has no
@@ -256,7 +261,7 @@ fn list(entries: &[Value]) -> Node {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
     use super::*;
-    use lsdocs_plugin_sdk::doctree::{Anchor, Heading, ObjectTarget};
+    use lsdocs_plugin_sdk::doctree::{Anchor, BlockQuote, Heading, ObjectTarget};
     use lsdocs_plugin_sdk::protocol::InitializeParams;
     use lsdocs_plugin_sdk::testing;
 
@@ -552,6 +557,33 @@ mod tests {
         )
         .await;
         assert_eq!(titles(&doc.metadata["toc"]), "A[BEFORE ITEM AFTER]");
+    }
+
+    #[tokio::test]
+    async fn items_in_other_nodes() {
+        // The sections in a quote are not listed; the marked nodes are.
+        let quote = Node::BlockQuote(BlockQuote {
+            children: vec![
+                section(3, "quoted", vec![marked("b", vec![marked("c", vec![])])]),
+                marked("d", vec![]),
+            ],
+            ..BlockQuote::default()
+        });
+        let doc = run_with(
+            json!({ "inline": true }),
+            vec![section(
+                1,
+                "top",
+                vec![section(2, "a", vec![quote]), section(2, "e", vec![])],
+            )],
+        )
+        .await;
+        assert_eq!(titles(&doc.metadata["toc"]), "A[B[C] D] E");
+        let toc = doc
+            .descendants()
+            .find(|n| n.kind() == "custom:toc")
+            .unwrap();
+        assert_eq!(outline(&toc.children()[0]), "A E");
     }
 
     #[tokio::test]

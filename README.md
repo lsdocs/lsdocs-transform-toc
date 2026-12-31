@@ -20,7 +20,8 @@ child is an `object_target` or `anchor`, which links go to:
 `title` is required; `name` (its full name) and `kind` (what it is) are
 not. In the metadata, a section is `{id, title, level, children}`; such a
 node is `{id, title, children}`, with `name` and `kind` if given. The
-inserted list holds sections only.
+inserted list holds sections only. Such nodes are listed wherever they
+are; sections in an admonition, a quote or the like are not.
 
 `depth` is about headings only: a section too deep for it is left out, and
 the nodes with a `toc` attribute in it are listed in its place.
